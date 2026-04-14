@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang='es'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Dashboard Agua – Móvil</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<meta http-equiv="Content-Security-Policy"
+content="
+  default-src * 'self' file: data: gap: https://ssl.gstatic.com 'unsafe-eval' 'unsafe-inline';
+  script-src * 'self' 'unsafe-inline' 'unsafe-eval' cdnjs.cloudflare.com cdn.jsdelivr.net;
+  style-src * 'self' 'unsafe-inline';
+  img-src * data:;
+">
+
+
+<!-- Librerías -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+/* ======= GENERAL ======= */
+body{
+  font-family:Arial;
+  margin:0;
+  background:#f5f7fa;
+  padding:12px;
+}
+
+h1{
+  text-align:center;
+  margin:0 0 12px 0;
+  font-size:22px;
+  color:#1e3a8a;
+}
+
+.card{
+  background:white;
+  padding:14px;
+  margin:12px auto;
+  border-radius:12px;
+  box-shadow:0 3px 10px rgba(0,0,0,0.1);
+}
+
+h3{ margin:0 0 12px 0; text-align:center; }
+
+/* ======= BOTONES ======= */
+button{
+  width:100%;
+  padding:12px;
+  border:none;
+  border-radius:10px;
+  font-size:16px;
+  margin-top:10px;
+  background:#2563eb;
+  color:white;
+  cursor:pointer;
+}
+
+button:active{ transform:scale(.96); }
+
+.exportBtn{ background:#00c851 !important; }
+
+/* ======= MENÚ HAMBURGUESA ======= */
+.hamburger{
+  font-size:28px;
+  padding:10px 14px;
+  background:white;
+  border-radius:10px;
+  position:fixed;
+  top:12px; left:12px;
+  box-shadow:0 4px 14px rgba(0,0,0,0.25);
+  z-index:9999;
+}
+
+.sidebar{
+  position:fixed;
+  top:0; left:0;
+  height:100%;
+  width:0;
+  overflow:hidden;
+  background:#1e3a8a;
+  color:white;
+  padding-top:60px;
+  transition:.3s;
+  z-index:9998;
+}
+
+.sidebar a{
+  padding:14px 20px;
+  display:block;
+  font-size:18px;
+}
+.sidebar a:hover{ background:#2563eb; }
+
+.sidebar input, .sidebar button{
+  width:85%;
+  margin:12px 20px;
+}
+
+#overlay{
+  display:none;
+  position:fixed;
+  top:0; left:0;
+  width:100%; height:100%;
+  background:rgba(0,0,0,0.25);
+  z-index:9990;
+}
+
+/* ======= WIDGET ======= */
+.widget{
+  position:fixed;
+  bottom:15px;
+  right:15px;
+  background:#2563eb;
+  color:white;
+  padding:16px;
+  width:240px;
+  border-radius:14px;
+  box-shadow:0 4px 15px rgba(0,0,0,0.25);
+  z-index:9999;
+}
+
+.widget input{
+  width:100%;
+  padding:10px;
+  border-radius:8px;
+  border:1px solid #ddd;
+  margin-top:6px;
+  box-sizing:border-box;
+}
+
+.widget .saveBtn{
+  background:#00e6a8;
+  color:#003333;
+  font-weight:bold;
+}
+
+/* ======= INDICADORES ======= */
+.indicadores{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+}
+
+.indicador{
+  flex:1 1 calc(50% - 10px);
+  background:#eef3ff;
+  padding:10px;
+  border-left:6px solid #2563eb;
+  border-radius:8px;
+  font-size:14px;
+}
+
+/* ======= GRAFICAS ======= */
+canvas{ max-height:220px !important; }
+
+/* ======= ETIQUETA MENSUAL ======= */
+#tagMensual{
+  background:#e5e7eb;
+  padding:10px;
+  margin:0 0 12px 0;
+  border-radius:10px;
+  text-align:center;
+  font-size:15px;
+  font-weight:bold;
+  color:#1e3a8a;
+  transition:0.3s ease;
+  box-shadow:0 2px 6px rgba(0,0,0,0.08);
+}
+
+/* ======= EDITOR ======= */
+#editorBox{
+  display:none;
+  position:fixed;
+  top:50%; left:50%;
+  transform:translate(-50%,-50%);
+  background:white;
+  padding:20px;
+  width:260px;
+  border-radius:14px;
+  box-shadow:0 4px 20px rgba(0,0,0,0.25);
+  z-index:99999;
+}
+
+#editorBox input, #editorBox select{
+  width:100%;
+  padding:10px;
+  border-radius:8px;
+  border:1px solid #ddd;
+  margin-top:8px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Dashboard de Agua (m³)</h1>
+<span class="hamburger" onclick="openMenu()">☰</span>
+
+<div id="overlay" onclick="closeMenu()"></div>
+
+<!-- WIDGET -->
+<div class="widget">
+  <h3>➕ Registrar consumo</h3>
+  <input type="date" id="widgetFecha">
+  <input type="number" id="widgetLectura" placeholder="m³">
+  <button class="saveBtn" onclick="guardarDesdeWidget()">✅ Guardar</button>
+</div>
+
+<!-- MENÚ -->
+<div id="excelMenu" class="sidebar">
+  <a href="javascript:void(0)" onclick="closeMenu()">✕ Cerrar</a>
+  <a>📁 Subir Excel</a>
+  <input id="fileInput" type="file" accept=".xlsx,.xls">
+  <button class="exportBtn" onclick="exportarExcel()">📤 Exportar Excel</button>
+  <button onclick="abrirEditor()">✏️ Editar medición</button>
+</div>
+
+<!-- SELECTOR -->
+<div class="card">
+  <label>Filtrar por mes:</label>
+  <select id="monthFilter"></select>
+</div>
+
+<!-- INDICADORES -->
+<div class="card">
+  <h3>Indicadores de consumo</h3>
+  <div class="indicadores">
+    <div class="indicador" id="ind-total">Total: —</div>
+    <div class="indicador" id="ind-promedio">Promedio diario: —</div>
+    <div class="indicador" id="ind-max">Máximo diario: —</div>
+    <div class="indicador" id="ind-min">Mínimo diario: —</div>
+    <div class="indicador" id="ind-maxdia">Día pico: —</div>
+    <div class="indicador" id="ind-mindia">Día mínimo: —</div>
+  </div>
+</div>
+
+<!-- GRAFICA DIARIA -->
+<div class="card"><h3>Consumo diario</h3><canvas id="lineChart"></canvas></div>
+
+<!-- ✅ ETIQUETA DENTRO DEL BLOQUE TOTAL MENSUAL -->
+<div class="card">
+    <div id="tagMensual">Consumo del mes: —</div>
+    <h3>Total mensual</h3>
+    <canvas id="barChart"></canvas>
+</div>
+
+<!-- EDITOR -->
+<div id="editorBox">
+  <h3>✏️ Editar medición</h3>
+  <label>Fecha:</label>
+  <select id="editFecha"></select>
+  <label>Nuevo valor (m³):</label>
+  <input type="number" id="editValor">
+  <button onclick="guardarEdicion()" style="background:#00c851;">✅ Guardar</button>
+  <button onclick="eliminarFecha()" style="background:#ff4444;">🗑 Eliminar</button>
+  <button onclick="cerrarEditor()" style="background:#777;">✖ Cancelar</button>
+</div>
+
+<script>
+/* ===== MENU ===== */
+function openMenu(){
+  document.getElementById("excelMenu").style.width="260px";
+  document.getElementById("overlay").style.display="block";
+}
+function closeMenu(){
+  document.getElementById("excelMenu").style.width="0";
+  document.getElementById("overlay").style.display="none";
+}
+
+/* ===== VARIABLES ===== */
+let datosManual = JSON.parse(localStorage.getItem('manual_agua') || '{}');
+
+window.onload = ()=>{
+  document.getElementById("widgetFecha").value =
+    new Date().toISOString().split("T")[0];
+  procesarDatos();
+};
+
+/* ===== GUARDAR ===== */
+function guardarDesdeWidget(){
+  let f=document.getElementById("widgetFecha").value;
+  let l=parseFloat(document.getElementById("widgetLectura").value);
+
+  if(!f || isNaN(l)) return alert("Completa los campos");
+
+  datosManual[f]=l;
+  localStorage.setItem("manual_agua", JSON.stringify(datosManual));
+  document.getElementById("widgetLectura").value="";
+  procesarDatos();
+}
+
+/* ===== EXPORTAR ===== */
+function exportarExcel(){
+  let filas=[["Fecha","Lectura (m³)"]];
+  Object.keys(datosManual).sort().forEach(f=>filas.push([f, datosManual[f]]));
+
+  let wb=XLSX.utils.book_new();
+  let ws=XLSX.utils.aoa_to_sheet(filas);
+  XLSX.utils.book_append_sheet(wb,ws,"Lecturas");
+  XLSX.writeFile(wb,"mediciones_agua.xlsx");
+}
+
+/* ===== PROCESO ===== */
+let globalMeses={};
+
+const indexMes={
+ "enero":1,"febrero":2,"marzo":3,"abril":4,"mayo":5,
+ "junio":6,"julio":7,"agosto":8,"septiembre":9,
+ "octubre":10,"noviembre":11,"diciembre":12
+};
+
+function color(){
+  return `hsl(${Math.random()*360},70%,50%)`;
+}
+
+function procesarDatos(){
+  globalMeses={};
+  let fechas=Object.keys(datosManual).sort();
+
+  for(let i=1;i<fechas.length;i++){
+    let f=fechas[i], prev=fechas[i-1];
+    let consumo=datosManual[f] - datosManual[prev];
+
+    let [y,m,d]=f.split("-").map(Number);
+    let mes = Object.keys(indexMes).find(k=>indexMes[k]===m);
+    if(!mes) continue;
+
+    if(!globalMeses[mes]) globalMeses[mes]={};
+    globalMeses[mes][d]=consumo;
+  }
+
+  cargarSelector();
+  actualizarGraficas("todos");
+}
+
+/* ===== SELECTOR ===== */
+function cargarSelector(){
+  let sel=document.getElementById("monthFilter");
+  sel.innerHTML="<option value='todos'>Todos</option>";
+
+  Object.keys(globalMeses).forEach(m=>{
+    sel.innerHTML+=`<option value='${m}'>${m}</option>`;
+  });
+
+  sel.onchange=()=> actualizarGraficas(sel.value);
+}
+
+/* ===== ETIQUETA MENSUAL ===== */
+function actualizarEtiquetaMensual(mes){
+  let dias=[...Array(31).keys()].map(x=>x+1);
+  let total=0;
+
+  if(mes==="todos"){
+    Object.values(globalMeses).forEach(o=>{
+      dias.forEach(d=>{ if(o[d]!=null) total+=o[d]; });
+    });
+  }
+  else{
+    dias.forEach(d=>{
+      if(globalMeses[mes] && globalMeses[mes][d]!=null)
+        total+=globalMeses[mes][d];
+    });
+  }
+
+  let tag=document.getElementById("tagMensual");
+  tag.innerText = `Consumo del mes: ${total.toFixed(2)} m³`;
+
+  if(total < 10){
+    tag.style.background="#d1fae5"; tag.style.color="#065f46";
+  }
+  else if(total < 20){
+    tag.style.background="#fef3c7"; tag.style.color="#92400e";
+  }
+  else{
+    tag.style.background="#fee2e2"; tag.style.color="#991b1b";
+  }
+}
+
+/* ===== INDICADORES ===== */
+function actualizarIndicadores(mes){
+  let dias=[...Array(31).keys()].map(x=>x+1);
+  let vals=[];
+
+  if(mes==="todos"){
+    Object.values(globalMeses).forEach(o=>{
+      dias.forEach(d=>{ if(o[d]!=null) vals.push(o[d]); });
+    });
+  } else {
+    let o=globalMeses[mes];
+    if(!o) return;
+    dias.forEach(d=>{ if(o[d]!=null) vals.push(o[d]); });
+  }
+
+  if(vals.length===0) return;
+
+  let total = vals.reduce((a,b)=>a+b,0);
+  let prom  = total/vals.length;
+  let max   = Math.max(...vals);
+  let min   = Math.min(...vals);
+
+  document.getElementById('ind-total').innerText   = `Total: ${total.toFixed(2)} m³`;
+  document.getElementById('ind-promedio').innerText= `Promedio diario: ${prom.toFixed(2)} m³`;
+  document.getElementById('ind-max').innerText     = `Máximo diario: ${max.toFixed(2)} m³`;
+  document.getElementById('ind-min').innerText     = `Mínimo diario: ${min.toFixed(2)} m³`;
+}
+
+/* ===== GRAFICAS ===== */
+let lineChart, barChart;
+
+function actualizarGraficas(sel){
+  let dias=[...Array(31).keys()].map(x=>x+1);
+  let ds=[]; let tot={};
+
+  let lista=(sel==='todos'?Object.keys(globalMeses):[sel]);
+
+  lista.forEach(m=>{
+    let vals=dias.map(d=>globalMeses[m][d] ?? null);
+    ds.push({
+      label:m,
+      data:vals,
+      borderColor:color(),
+      borderWidth:3,
+      tension:0.4,
+      spanGaps:true
+    });
+
+    tot[m]=vals.filter(v=>v!=null).reduce((a,b)=>a+b,0);
+  });
+
+  if(lineChart) lineChart.destroy();
+  lineChart=new Chart(document.getElementById("lineChart"),{
+    type:'line',
+    data:{labels:dias, datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false}
+  });
+
+  if(barChart) barChart.destroy();
+  barChart=new Chart(document.getElementById("barChart"),{
+    type:'bar',
+    data:{
+      labels:Object.keys(tot),
+      datasets:[{
+        label:'Total mensual (m³)',
+        data:Object.values(tot),
+        backgroundColor:Object.keys(tot).map(()=>color())
+      }]
+    },
+    options:{responsive:true,maintainAspectRatio:false}
+  });
+
+  actualizarIndicadores(sel);
+  actualizarEtiquetaMensual(sel);
+}
+
+/* ===== EDITOR ===== */
+function abrirEditor(){
+  let fechas=Object.keys(datosManual).sort();
+
+  if(fechas.length===0){
+    alert("No hay lecturas registradas");
+    return;
+  }
+
+  let sel=document.getElementById("editFecha");
+  sel.innerHTML="";
+  fechas.forEach(f=> sel.innerHTML+=`<option value="${f}">${f}</option>`);
+
+  document.getElementById("editValor").value = datosManual[fechas[0]];
+  document.getElementById("editorBox").style.display="block";
+}
+
+function cerrarEditor(){
+  document.getElementById("editorBox").style.display="none";
+}
+
+function guardarEdicion(){
+  let f=document.getElementById("editFecha").value;
+  let v=parseFloat(document.getElementById("editValor").value);
+
+  if(!f || isNaN(v)){
+    alert("Completa los campos");
+    return;
+  }
+
+  datosManual[f]=v;
+  localStorage.setItem("manual_agua",JSON.stringify(datosManual));
+
+  cerrarEditor();
+  procesarDatos();
+}
+
+function eliminarFecha(){
+  let f=document.getElementById("editFecha").value;
+
+  if(!confirm(`¿Eliminar fecha ${f}?`)) return;
+
+  delete datosManual[f];
+  localStorage.setItem("manual_agua",JSON.stringify(datosManual));
+
+  cerrarEditor();
+  procesarDatos();
+}
+
+</script>
+</body>
+</html>
